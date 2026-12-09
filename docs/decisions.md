@@ -2,7 +2,7 @@
 
 ## Default deny
 
-Unknown platform, action, origin, or mode is denied. “The model probably knows what I meant” is not a permission source.
+Unknown platforms, actions, and unlisted modes are denied. Browser permission requires an exact reviewed origin; generic forms can retain only preparation/manual modes without one. “The model probably knows what I meant” is not a permission source.
 
 ## Permission decays
 
@@ -14,7 +14,7 @@ If the system knows it intended an effect but cannot prove whether it landed, a 
 
 ## Human provenance matters
 
-Some actions are allowed only when the content came from a person rather than being invented by the agent itself.
+Some actions require a human-authored provenance marker. The gate checks that supplied marker; an integrating application must establish whether it is truthful.
 
 ## Redact before persistence
 

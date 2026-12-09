@@ -66,9 +66,9 @@ show("unreviewed origin", generic("https://anywhere.example"));
 show("reviewed origin", generic("https://forms.example.gov"));
 
 console.log(bold("\n4. Permissions expire\n"));
-console.log(dim("   Same reviewed origin, same task, six months later.\n"));
+console.log(dim("   Same reviewed origin, same task, after the review expires.\n"));
 const later = createPolicyEngine({ now: () => new Date("2027-06-01T00:00:00Z") });
-show("reviewed origin, 6 months later", generic("https://forms.example.gov"), later(generic("https://forms.example.gov")));
+show("reviewed origin, after expiry", generic("https://forms.example.gov"), later(generic("https://forms.example.gov")));
 
 console.log(bold("\n5. Provenance fails closed\n"));
 console.log(dim("   One platform requires comments to be human-authored.\n"));
@@ -97,7 +97,7 @@ for (const phase of ["effect_intent", "effect_ambiguous", "effect_confirmed"]) {
   console.log(`  ${phase.padEnd(46)} ${red(`BLOCK  ${result.reason}`)}`);
 }
 
-console.log(bold("\n7. Credentials never reach the log\n"));
+console.log(bold("\n7. Known credential fields are redacted\n"));
 journal.append({
   effect_key: "task-2",
   phase: "effect_intent",

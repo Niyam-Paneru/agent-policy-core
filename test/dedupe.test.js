@@ -46,6 +46,75 @@ test("the ledger is append-only and round-trips through JSONL", () => {
   assert.equal(restored.getEffectLatest("e1").phase, "effect_confirmed");
 });
 
+test("reading records cannot remove a confirmed effect or permit a retry", () => {
+  const journal = new Journal();
+  journal.append({ effect_key: "e1", phase: "effect_confirmed" });
+
+  assert.throws(() => journal.records.pop(), TypeError);
+  assert.equal(new Dedupe(journal).checkEffect("e1").reason, "duplicate_effect");
+});
+
+test("nested evidence is detached from callers and cannot be edited through reads", () => {
+  const journal = new Journal();
+  const entry = {
+    effect_key: "e1",
+    phase: "effect_confirmed",
+    payload: { evidence: [{ result: "saved" }] },
+    metadata: { receipt: "receipt-1" },
+  };
+  const record = journal.append(entry);
+  entry.metadata.receipt = "changed";
+  entry.payload.evidence[0].result = "changed";
+
+  assert.equal(record.metadata.receipt, "receipt-1");
+  assert.equal(record.payload.evidence[0].result, "saved");
+  assert.throws(() => { record.payload.evidence[0].result = "edited"; }, TypeError);
+  assert.throws(() => { journal.getEffectLatest("e1").metadata.receipt = "edited"; }, TypeError);
+});
+
+test("restored records keep the same immutability and redaction boundary", () => {
+  const original = JSON.stringify({
+    timestamp: "2026-09-29T10:00:00.000Z",
+    effect_key: "e1",
+    phase: "effect_confirmed",
+    payload: { token: "fake-secret", evidence: { result: "saved" } },
+  });
+  const journal = Journal.fromJSONL(original);
+  const record = journal.getEffectLatest("e1");
+
+  assert.equal(record.timestamp, "2026-09-29T10:00:00.000Z");
+  assert.equal(record.payload.token, "[REDACTED]");
+  assert.throws(() => { record.phase = "ignored"; }, TypeError);
+  assert.throws(() => { record.payload.evidence.result = "edited"; }, TypeError);
+  assert.equal(new Dedupe(journal).checkEffect("e1").reason, "duplicate_effect");
+});
+
+for (const source of ["append", "JSONL import"]) {
+  test(`${source} preserves and freezes own prototype-named JSON evidence`, () => {
+    const json = '{"effect_key":"e1","phase":"effect_confirmed","payload":{"__proto__":{"evidence":{"result":"saved","token":"fake-secret"}}}}';
+    const entry = JSON.parse(json);
+    const journal = source === "append" ? new Journal() : Journal.fromJSONL(json);
+    if (source === "append") journal.append(entry);
+    const record = journal.getEffectLatest("e1");
+
+    assert.equal(Object.getPrototypeOf(record.payload), Object.prototype);
+    assert.equal(Object.hasOwn(record.payload, "__proto__"), true);
+    assert.equal(record.payload.evidence, undefined);
+    assert.equal(record.payload.__proto__.evidence.token, "[REDACTED]");
+    entry.payload.__proto__.evidence.result = "changed by caller";
+    assert.equal(record.payload.__proto__.evidence.result, "saved");
+    assert.throws(() => { record.payload.__proto__.evidence.result = "edited"; }, TypeError);
+
+    const serialized = JSON.parse(journal.toJSONL());
+    assert.equal(Object.hasOwn(serialized.payload, "__proto__"), true);
+    assert.equal(serialized.payload.__proto__.evidence.result, "saved");
+    const restored = Journal.fromJSONL(journal.toJSONL()).getEffectLatest("e1");
+    assert.deepEqual(restored, record);
+    assert.equal(Object.getPrototypeOf(restored.payload), Object.prototype);
+    assert.throws(() => { restored.payload.__proto__.evidence.result = "edited"; }, TypeError);
+  });
+}
+
 test("a confirmed effect blocks a retry", () => {
   const journal = new Journal(at("2026-09-29T10:00:00Z"));
   const dedupe = new Dedupe(journal);

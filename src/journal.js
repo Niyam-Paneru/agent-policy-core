@@ -5,9 +5,9 @@
  * superseded by a later record, not edited. That property is what makes the
  * log usable as evidence: every state the system was in is still there.
  *
- * Redaction happens on write, not on read, so a secret never reaches storage in
- * the first place. Anything that looks like a credential is replaced before the
- * record is appended.
+ * Records contain JSON-compatible data. Known sensitive payload keys and URL
+ * query fields are redacted on write. This is pattern-based redaction, not a
+ * detector for secrets embedded in arbitrary text or custom metadata.
  */
 
 const SENSITIVE_KEY =
@@ -22,17 +22,26 @@ export const EFFECT_PHASES = Object.freeze([
   "effect_ambiguous",
 ]);
 
+function deepFreeze(value) {
+  if (value === null || typeof value !== "object" || Object.isFrozen(value)) return value;
+  for (const child of Object.values(value)) deepFreeze(child);
+  return Object.freeze(value);
+}
+
 export function redactValue(value, depth = 0) {
   if (depth > 8) return "[TRUNCATED]";
   if (value === null || typeof value !== "object") return value;
 
   if (Array.isArray(value)) return value.map((item) => redactValue(item, depth + 1));
 
-  const out = {};
-  for (const [key, item] of Object.entries(value)) {
-    out[key] = SENSITIVE_KEY.test(key) ? "[REDACTED]" : redactValue(item, depth + 1);
-  }
-  return out;
+  // Create own data properties, including JSON keys such as "__proto__".
+  // Assigning those keys onto {} would invoke the prototype setter instead.
+  return Object.fromEntries(
+    Object.entries(value).map(([key, item]) => [
+      key,
+      SENSITIVE_KEY.test(key) ? "[REDACTED]" : redactValue(item, depth + 1),
+    ]),
+  );
 }
 
 export function redactUrl(rawUrl) {
@@ -61,7 +70,7 @@ export class Journal {
   }
 
   get records() {
-    return this.#records;
+    return Object.freeze([...this.#records]);
   }
 
   /** Serialise as JSON Lines. One record per line, append-only, no rewrite. */
@@ -74,15 +83,15 @@ export class Journal {
     for (const line of text.split("\n")) {
       const trimmed = line.trim();
       if (!trimmed) continue;
-      journal.#records.push(JSON.parse(trimmed));
+      journal.append(JSON.parse(trimmed));
     }
     return journal;
   }
 
   append(entry) {
-    const record = Object.freeze({
+    const record = deepFreeze({
       timestamp: this.#now().toISOString(),
-      ...entry,
+      ...structuredClone(entry),
       payload: entry.payload === undefined ? undefined : redactValue(entry.payload),
       url: entry.url === undefined ? undefined : redactUrl(entry.url),
     });

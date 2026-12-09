@@ -8,6 +8,6 @@
 | provenance requirement unmet | deny | agent output cannot impersonate human authority |
 | effect already committed | do not replay | side effect already exists |
 | effect intent exists but outcome unknown | stop | duplicate success may be worse than failure |
-| all reviewed conditions satisfied | allow | transport may now be invoked |
+| all reviewed conditions satisfied | eligible in the returned mode | caller still checks effect state and enforces usage caps |
 
 The table is intentionally boring. Boring policy is easier to audit.

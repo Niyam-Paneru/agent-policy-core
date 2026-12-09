@@ -1,5 +1,7 @@
 /**
  * The policy registry is the only place a permission can be granted.
+ * These public entries and review dates are illustrative fixtures, not verified
+ * policy evidence or live grants for an external service.
  *
  * Three properties matter more than the individual entries:
  *
