@@ -1,28 +1,9 @@
 # Agent Policy Core
 
-A JavaScript library for two questions an automated tool should ask before a write. **May I do this?** And **did I already try?** Permission to send a report once is a poor excuse for sending it twice.
+“Send it once” is a simple instruction until the network says “maybe.”
 
-## Try the decision walkthrough
+This JavaScript library checks whether a tool has permission for a requested action and whether it already tried that write. A local walkthrough lets you see a refusal before anything is sent.
 
-With Git and Node.js 20+, run the bundled scenarios. The examples use a fixed clock and local data.
+**[Try the decisions](RUN.md#try-the-decision-walkthrough)** · [Read the decision table](docs/decision-table.md)
 
-```sh
-git clone https://github.com/Niyam-Paneru/agent-policy-core.git
-cd agent-policy-core
-npm run demo
-```
-
-| What you try | Decision you’ll see |
-| --- | --- |
-| Request an unknown platform | `unsupported_platform` |
-| Ask for browser access outside the grant | `mode_not_allowed` |
-| Repeat a write with an unresolved effect | `ambiguous_side_effect` |
-| Repeat a confirmed effect | `duplicate_effect` |
-
-## Where to put the checks
-
-Check the [policy](src/policy.js) against the requested origin, action and mode. Then check the [effect key](src/dedupe.js) and record intent **before** calling a tool. The [walkthrough](examples/walkthrough.js) exercises both decisions. An early return is much more useful on this side of the network request.
-
-The sample registry has illustrative domains and fixed review dates. The caller owns key construction, transport, durable storage, cross-worker coordination and enforcement of the returned caps. The included journal is in memory.
-
-Run `npm test` from the repository root. [Decision table](docs/decision-table.md) · [Invariants](docs/invariants.md) · [Verification](docs/verification.md) · [Security boundary](SECURITY.md)
+Try the same write twice. If the first attempt has an unknown outcome, the journal flags the uncertainty. If the first one was confirmed, it flags a duplicate. Your application decides how to recover and where to persist the journal.
