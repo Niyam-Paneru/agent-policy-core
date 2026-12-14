@@ -30,3 +30,8 @@ Run `npm test` from the repository root. [Decision table](docs/decision-table.md
 ## Optional durable effect reservations
 
 For a local multi-process or restart-safe reservation store, use Node 22.13+ and the [durable effect guide](docs/durable-effects.md). Run `node examples/durable-effect.js` to see an offline lost-response recovery. This is opt-in; the original in-memory interface is unchanged.
+
+
+### Invalid-input behavior
+
+A missing or invalid review-clock sample makes evidence stale; safe preparation may remain available, but supervised execution does not. Review dates must represent real calendar dates. Invalid explicit write-cap values yield a zero cap rather than the local maximum. Honor the returned caps before any write. For cross-target duplicate checks, invalid window or clock values stop the action, as does a matching historical effect whose timestamp cannot be interpreted. Use numeric zero only when deliberately disabling that optional window.

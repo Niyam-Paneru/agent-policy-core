@@ -190,7 +190,8 @@ export const KNOWN_ORIGIN_OWNERS = deepFreeze(
 );
 
 export function getPlatformPolicy(platform) {
-  return POLICY_REGISTRY.platforms[platform] ?? null;
+  return typeof platform === "string" && Object.hasOwn(POLICY_REGISTRY.platforms, platform)
+    ? POLICY_REGISTRY.platforms[platform] : null;
 }
 
 export { deepFreeze, DAY_MS };

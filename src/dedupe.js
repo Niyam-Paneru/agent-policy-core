@@ -74,9 +74,14 @@ export class Dedupe {
    * same content twice to the same target is caught by `checkEffect`, not here.
    */
   checkCrossTarget({ contentKey, targetFingerprint, windowMs, now = Date.now() }) {
-    if (!windowMs || windowMs <= 0) return { blocked: false };
+    // Zero explicitly disables this optional check. Invalid timing never does.
+    if (windowMs === 0) return { blocked: false };
+    if (!Number.isFinite(windowMs) || windowMs < 0 || !Number.isFinite(now)) {
+      return { blocked: true, reason: "invalid_dedupe_timing" };
+    }
 
     const cutoff = now - windowMs;
+    if (!Number.isFinite(cutoff)) return { blocked: true, reason: "invalid_dedupe_timing" };
     const records = this.journal.records;
     for (let i = records.length - 1; i >= 0; i -= 1) {
       const record = records[i];
@@ -85,8 +90,11 @@ export class Dedupe {
       }
       if (record.cross_target_content_key !== contentKey) continue;
       if (record.target_fingerprint === targetFingerprint) continue;
-      const time = Date.parse(record.timestamp);
-      if (Number.isFinite(time) && time >= cutoff) {
+      const time = typeof record.timestamp === "string" ? Date.parse(record.timestamp) : NaN;
+      if (!Number.isFinite(time)) {
+        return { blocked: true, reason: "unknown_effect_time", record };
+      }
+      if (time >= cutoff) {
         return {
           blocked: true,
           reason: "duplicate_content_cross_target",

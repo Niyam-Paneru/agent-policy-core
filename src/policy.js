@@ -34,11 +34,31 @@ export function evidenceIsStale(
   now = new Date(),
   maxAgeDays = POLICY_EVIDENCE_MAX_AGE_DAYS,
 ) {
-  if (!evidence?.reviewed_at) return true;
-  const reviewed = Date.parse(`${evidence.reviewed_at}T00:00:00Z`);
-  if (!Number.isFinite(reviewed)) return true;
-  if (reviewed > now.getTime()) return true;
-  return now.getTime() - reviewed > maxAgeDays * DAY_MS;
+  const day = evidence?.reviewed_at;
+  if (typeof day !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(day)) return true;
+  const reviewed = Date.parse(`${day}T00:00:00Z`);
+  // Date.parse may normalize impossible calendar dates instead of rejecting them.
+  if (!Number.isFinite(reviewed) || new Date(reviewed).toISOString().slice(0, 10) !== day) return true;
+  if (!Number.isFinite(maxAgeDays) || maxAgeDays < 0) return true;
+  const maxAgeMs = maxAgeDays * DAY_MS;
+  if (!Number.isFinite(maxAgeMs)) return true;
+
+  let current;
+  try {
+    current = Date.prototype.getTime.call(now);
+  } catch {
+    return true;
+  }
+  return !Number.isFinite(current) || reviewed > current || current - reviewed > maxAgeMs;
+}
+
+// A missing or failed clock sample is not permission to substitute wall time.
+function readClock(clock) {
+  try {
+    return clock() ?? null;
+  } catch {
+    return null;
+  }
 }
 
 /**
@@ -82,7 +102,8 @@ export function parseExactTarget(task) {
 
 /** The per-origin entry for `generic_form`, if one was reviewed in. */
 function genericDomainRule(origin, policies) {
-  const rule = policies?.[origin];
+  if (!policies || !Object.hasOwn(policies, origin)) return null;
+  const rule = policies[origin];
   if (!rule) return null;
   return {
     allowed_actions: ["submit"],
@@ -124,7 +145,9 @@ function actionTargetMatches(action, url) {
  * rather than trusted.
  */
 function boundedRequest(value, localMax) {
-  if (!Number.isFinite(value)) return localMax;
+  if (!Number.isSafeInteger(localMax) || localMax < 0) return 0;
+  if (value === undefined) return localMax;
+  if (!Number.isFinite(value)) return 0;
   return Math.max(0, Math.min(localMax, Math.trunc(value)));
 }
 
@@ -137,7 +160,8 @@ export function createPolicyEngine({
     const platform = task?.platform;
     const action = task?.action;
     const requestedMode = task?.execution_mode;
-    const baseRule = registry.platforms[platform];
+    const baseRule = typeof platform === "string" && registry?.platforms &&
+      Object.hasOwn(registry.platforms, platform) ? registry.platforms[platform] : null;
 
     if (!baseRule) return deny("unsupported_platform");
     if (!baseRule.allowed_actions.includes(action)) return deny("unsupported_action");
@@ -147,7 +171,8 @@ export function createPolicyEngine({
 
     // Origin ownership: a task cannot borrow one platform's permission to act
     // on another platform's origin.
-    const owner = KNOWN_ORIGIN_OWNERS[target.origin];
+    const owner = Object.hasOwn(KNOWN_ORIGIN_OWNERS, target.origin)
+      ? KNOWN_ORIGIN_OWNERS[target.origin] : null;
     if (owner && owner !== platform) return deny("redirect_outside_allowlist");
 
     let rule = baseRule;
@@ -202,7 +227,7 @@ export function createPolicyEngine({
     const stale =
       platform === "generic_form" && !domainEntry
         ? true
-        : evidenceIsStale(rule.evidence, now(), evidenceMaxAgeDays);
+        : evidenceIsStale(rule.evidence, readClock(now), evidenceMaxAgeDays);
 
     if (stale && !SAFE_FALLBACK_MODES.has(requestedMode)) {
       return {
@@ -268,7 +293,7 @@ export function createPolicyHook({
         contentKey,
         targetFingerprint: task.target_fingerprint,
         windowMs: crossTargetWindowMs,
-        now: now(),
+        now: readClock(now),
       });
       if (duplicate.blocked) {
         return {
