@@ -16,7 +16,7 @@
  * positive reason to stop, not as permission to try again.
  */
 
-import { EFFECT_PHASES } from "./journal.js";
+import { EFFECT_PHASES, validEffectKey } from "./journal.js";
 
 const HARD_BLOCK_PHASES = new Set(EFFECT_PHASES);
 
@@ -33,6 +33,7 @@ export class Dedupe {
   }
 
   checkEffect(effectKey) {
+    if (!validEffectKey(effectKey)) return { blocked: true, reason: "invalid_effect_key" };
     // Non-effect audit records may carry the same key. They cannot clear a
     // prior reservation or receipt; this ledger has no release operation.
     const records = this.journal.records;

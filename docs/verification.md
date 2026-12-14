@@ -36,3 +36,10 @@ Invalid, unavailable or non-Date review clocks and non-finite or negative freshn
 References: [JavaScript Date parsing and calendar bounds](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Date), [own vs inherited properties](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/Object/hasOwn).
 
 This was a local regression run, not an independent reviewer, remote CI, Windows or external-provider acceptance test. The caller owns the clock source and must prevent trustworthy-looking but incorrect time samples; this pure evaluator does not maintain a durable clock history.
+
+
+## Journal serialization regression (December 14, 2026)
+
+Linux, Node 22.16.0. The 94 existing tests passed on the hash-matched parent. Of 22 new cases, 21 failed on the old source; all 116 tests passed on the changed source. Tests cover lossy JSON values, accessor rejection without invocation, cycles, sparse arrays, invalid effect identities, malformed JSONL records, and round-trip equality with redaction and detached immutable evidence. This was a local synthetic test run, not remote CI, Node 20 execution, Windows verification, independent review, or external-provider acceptance. The existing durable SQLite adapter is unchanged.
+
+Reference: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/JSON/stringify (serialization behavior).

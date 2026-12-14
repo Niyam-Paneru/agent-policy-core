@@ -22,6 +22,45 @@ export const EFFECT_PHASES = Object.freeze([
   "effect_ambiguous",
 ]);
 
+// Copy exactly the data JSON can represent, before redaction or persistence.
+// Reject values that stringify differently, and never execute property getters.
+function copyJson(value, ancestors = new Set(), depth = 0, budget = { remaining: 100000 }) {
+  if (depth > 64 || --budget.remaining < 0) throw new TypeError("journal data exceeds bounds");
+  if (value === null || typeof value === "string" || typeof value === "boolean") return value;
+  if (typeof value === "number" && Number.isFinite(value) && !Object.is(value, -0)) return value;
+  if (typeof value !== "object" || ancestors.has(value)) throw new TypeError("journal requires JSON data");
+  const array = Array.isArray(value);
+  const proto = Object.getPrototypeOf(value);
+  if (array ? proto !== Array.prototype : proto !== Object.prototype && proto !== null) {
+    throw new TypeError("journal requires plain JSON data");
+  }
+  ancestors.add(value);
+  try {
+    const descriptors = Object.getOwnPropertyDescriptors(value);
+    const keys = Reflect.ownKeys(descriptors);
+    if (array && (value.length > budget.remaining || keys.length !== value.length + 1)) {
+      throw new TypeError("journal requires dense JSON arrays");
+    }
+    const entries = [];
+    for (const key of keys) {
+      if (array && key === "length") continue;
+      const desc = descriptors[key];
+      if (typeof key !== "string" || !desc.enumerable || !Object.hasOwn(desc, "value") ||
+          (array && (!/^(0|[1-9][0-9]*)$/.test(key) || Number(key) >= value.length))) {
+        throw new TypeError("journal requires enumerable data properties");
+      }
+      entries.push([key, copyJson(desc.value, ancestors, depth + 1, budget)]);
+    }
+    return array ? entries.map(([, item]) => item) : Object.fromEntries(entries);
+  } finally {
+    ancestors.delete(value);
+  }
+}
+
+export function validEffectKey(value) {
+  return typeof value === "string" && value.trim().length > 0;
+}
+
 function deepFreeze(value) {
   if (value === null || typeof value !== "object" || Object.isFrozen(value)) return value;
   for (const child of Object.values(value)) deepFreeze(child);
@@ -89,12 +128,21 @@ export class Journal {
   }
 
   append(entry) {
-    const record = deepFreeze({
-      timestamp: this.#now().toISOString(),
-      ...structuredClone(entry),
-      payload: entry.payload === undefined ? undefined : redactValue(entry.payload),
-      url: entry.url === undefined ? undefined : redactUrl(entry.url),
-    });
+    const snapshot = copyJson(entry);
+    if (snapshot === null || typeof snapshot !== "object" || Array.isArray(snapshot)) {
+      throw new TypeError("journal requires a record object");
+    }
+    if ((EFFECT_PHASES.includes(snapshot.phase) || Object.hasOwn(snapshot, "effect_key")) &&
+        !validEffectKey(snapshot.effect_key)) {
+      throw new TypeError("invalid_effect_key");
+    }
+    const record = { timestamp: this.#now().toISOString(), ...snapshot };
+    if (Object.hasOwn(snapshot, "payload")) record.payload = redactValue(snapshot.payload);
+    if (Object.hasOwn(snapshot, "url")) {
+      if (typeof snapshot.url !== "string") throw new TypeError("journal url must be a string");
+      record.url = redactUrl(snapshot.url);
+    }
+    deepFreeze(record);
     this.#records.push(record);
     return record;
   }
