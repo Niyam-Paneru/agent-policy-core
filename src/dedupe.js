@@ -16,9 +16,12 @@
  * positive reason to stop, not as permission to try again.
  */
 
-import { EFFECT_PHASES } from "./journal.js";
-
-const HARD_BLOCK_PHASES = new Set(EFFECT_PHASES);
+// Stronger evidence cannot be undone by a later, weaker observation.
+const EFFECT_BLOCKS = new Map([
+  ["effect_intent", { strength: 1, reason: "duplicate_intent" }],
+  ["effect_ambiguous", { strength: 2, reason: "ambiguous_side_effect" }],
+  ["effect_confirmed", { strength: 3, reason: "duplicate_effect" }],
+]);
 
 const TERMINAL_TASK_STATUSES = new Set([
   "done",
@@ -33,34 +36,43 @@ export class Dedupe {
   }
 
   checkEffect(effectKey) {
-    const latest = this.journal.getEffectLatest(effectKey);
-    if (!latest) return { blocked: false };
-
-    if (HARD_BLOCK_PHASES.has(latest.phase)) {
-      return {
-        blocked: true,
-        reason:
-          latest.phase === "effect_confirmed"
-            ? "duplicate_effect"
-            : latest.phase === "effect_ambiguous"
-              ? "ambiguous_side_effect"
-              : "duplicate_intent",
-        phase: latest.phase,
-        record: latest,
-      };
+    if (typeof effectKey !== "string" || !effectKey) {
+      return { blocked: true, reason: "invalid_effect_key" };
     }
-
-    return { blocked: false };
+    const records = this.journal.records;
+    let evidence = null;
+    let strength = -1;
+    for (let i = records.length - 1; i >= 0; i -= 1) {
+      const record = records[i];
+      if (record.effect_key !== effectKey) continue;
+      const block = EFFECT_BLOCKS.get(record.phase);
+      const rank = block?.strength ?? 0;
+      if (rank <= strength) continue;
+      evidence = record;
+      strength = rank;
+      if (strength === 3) break;
+    }
+    if (!evidence) return { blocked: false };
+    return {
+      blocked: true,
+      reason: EFFECT_BLOCKS.get(evidence.phase)?.reason ?? "unknown_effect_state",
+      phase: evidence.phase,
+      record: evidence,
+    };
   }
 
   checkTask(taskId) {
-    const latest = this.journal.getTaskLatest(taskId);
-    if (!latest) return { blocked: false };
-
-    if (TERMINAL_TASK_STATUSES.has(latest.task_status)) {
-      return { blocked: true, reason: "duplicate_effect", record: latest };
+    const records = this.journal.records;
+    let latest = null;
+    for (let i = records.length - 1; i >= 0; i -= 1) {
+      const record = records[i];
+      if (record.task_id !== taskId || !record.task_status) continue;
+      latest ??= record;
+      if (TERMINAL_TASK_STATUSES.has(record.task_status)) {
+        return { blocked: true, reason: "duplicate_effect", record };
+      }
     }
-    return { blocked: false, record: latest };
+    return latest ? { blocked: false, record: latest } : { blocked: false };
   }
 
   /**
