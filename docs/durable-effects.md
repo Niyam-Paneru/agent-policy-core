@@ -118,6 +118,8 @@ SQL queries verified the provider row counts and ledger history.
 | After transport commit | 1 | Blocked; authoritative read confirms |
 | After confirmation | 1 | Blocked as duplicate |
 
+Ten additional consecutive runs of the complete new suite passed: 90/90 test-group executions, zero failures or skips. Each run created fresh temporary databases and repeated both six-worker contention scenarios and all four SIGKILL boundaries. The demo was rerun successfully afterward. These repetitions are a stress check, not statistically independent reliability trials.
+
 The suite also rejects duplicate provision, incorrect ledger identity,
 missing/replacement files, wrong database without journal-mode changes,
 different tenant/request identities, missing or conflicting receipts,
