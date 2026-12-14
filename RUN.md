@@ -26,3 +26,7 @@ Check the [policy](src/policy.js) against the requested origin, action and mode.
 The sample registry has illustrative domains and fixed review dates. The caller owns key construction, transport, durable storage, cross-worker coordination and enforcement of the returned caps. The included journal is in memory.
 
 Run `npm test` from the repository root. [Decision table](docs/decision-table.md) · [Invariants](docs/invariants.md) · [Verification](docs/verification.md) · [Security boundary](SECURITY.md)
+
+## Optional durable effect reservations
+
+For a local multi-process or restart-safe reservation store, use Node 22.13+ and the [durable effect guide](docs/durable-effects.md). Run `node examples/durable-effect.js` to see an offline lost-response recovery. This is opt-in; the original in-memory interface is unchanged.

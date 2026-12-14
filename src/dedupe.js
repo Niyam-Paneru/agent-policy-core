@@ -33,10 +33,12 @@ export class Dedupe {
   }
 
   checkEffect(effectKey) {
-    const latest = this.journal.getEffectLatest(effectKey);
-    if (!latest) return { blocked: false };
-
-    if (HARD_BLOCK_PHASES.has(latest.phase)) {
+    // Non-effect audit records may carry the same key. They cannot clear a
+    // prior reservation or receipt; this ledger has no release operation.
+    const records = this.journal.records;
+    for (let i = records.length - 1; i >= 0; i -= 1) {
+      const latest = records[i];
+      if (latest.effect_key !== effectKey || !HARD_BLOCK_PHASES.has(latest.phase)) continue;
       return {
         blocked: true,
         reason:
